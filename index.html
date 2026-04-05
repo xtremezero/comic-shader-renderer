@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Comic Halftone Shader</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #1a1a1a; font-family: 'Inter', sans-serif; }
+        canvas { display: block; width: 100vw; height: 100vh; }
+        
+        /* Custom scrollbar for the panel */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #6b7280; }
+
+        input[type="color"] {
+            -webkit-appearance: none;
+            border: none;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            padding: 0;
+            overflow: hidden;
+            cursor: pointer;
+        }
+        input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+        input[type="color"]::-webkit-color-swatch { border: none; border-radius: 50%; }
+    </style>
+    <!-- Import Maps for Three.js -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+</head>
+<body class="text-white">
+
+    <!-- 3D Canvas -->
+    <canvas id="webgl-canvas"></canvas>
+
+    <!-- UI Overlay -->
+    <div class="absolute top-4 right-4 w-80 max-h-[calc(100vh-2rem)] overflow-y-auto bg-gray-900/90 backdrop-blur-md p-6 rounded-2xl shadow-2xl border border-gray-700/50">
+        <h1 class="text-xl font-bold mb-1 text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 to-orange-500">Comic Studio 3D</h1>
+        <p class="text-xs text-gray-400 mb-6">Upload a model to apply halftone shading.</p>
+
+        <!-- File Upload -->
+        <div class="mb-6">
+            <label class="block text-sm font-medium mb-2 text-gray-300">Upload Model (.glb, .obj)</label>
+            <label class="flex justify-center w-full h-24 px-4 transition bg-gray-800 border-2 border-gray-600 border-dashed rounded-xl appearance-none cursor-pointer hover:border-yellow-400 focus:outline-none">
+                <span class="flex items-center space-x-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                    </svg>
+                    <span class="font-medium text-gray-400 text-sm" id="upload-label">Drop file or click</span>
+                </span>
+                <input type="file" id="file-input" name="file_upload" class="hidden" accept=".glb,.gltf,.obj" />
+            </label>
+        </div>
+
+        <!-- Controls -->
+        <div class="space-y-5">
+            <!-- Colors -->
+            <div class="flex items-center justify-between bg-gray-800 p-3 rounded-xl border border-gray-700">
+                <span class="text-sm font-medium">Base Color</span>
+                <input type="color" id="color-base" value="#ffce00" />
+            </div>
+            
+            <div class="flex items-center justify-between bg-gray-800 p-3 rounded-xl border border-gray-700">
+                <span class="text-sm font-medium">Shadow Color</span>
+                <input type="color" id="color-shadow" value="#b91c1c" />
+            </div>
+
+            <!-- Sliders -->
+            <div>
+                <div class="flex justify-between mb-1">
+                    <label class="text-sm font-medium text-gray-300">Halftone Size</label>
+                    <span id="val-halftone" class="text-xs text-yellow-400">4.0</span>
+                </div>
+                <input type="range" id="slider-halftone" min="1.0" max="15.0" step="0.1" value="4.0" class="w-full accent-yellow-500" />
+            </div>
+
+            <div>
+                <div class="flex justify-between mb-1">
+                    <label class="text-sm font-medium text-gray-300">Outline Thickness</label>
+                    <span id="val-outline" class="text-xs text-yellow-400">Normal</span>
+                </div>
+                <input type="range" id="slider-outline" min="0.5" max="0.98" step="0.01" value="0.75" class="w-full accent-yellow-500" />
+            </div>
+
+            <div>
+                <div class="flex justify-between mb-1">
+                    <label class="text-sm font-medium text-gray-300">Light Rotation</label>
+                </div>
+                <input type="range" id="slider-light" min="0" max="6.28" step="0.1" value="1.0" class="w-full accent-yellow-500" />
+            </div>
+        </div>
+
+        <div class="mt-6 p-4 bg-blue-900/30 rounded-xl border border-blue-800 text-xs text-blue-200">
+            <strong>Pro Tip:</strong> Click and drag to rotate the camera. Scroll to zoom. Use single-mesh .glb files for the best experience.
+        </div>
+    </div>
+
+    <!-- Application Logic -->
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+        import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+
+        // --- GLSL SHADERS ---
+
+        const vertexShader = `
+            varying vec3 vNormal;
+            varying vec3 vPosition;
+            varying vec3 vViewPosition;
+
+            void main() {
+                // Get normal in world space
+                vNormal = normalize(normalMatrix * normal);
+                
+                // Get position in camera space and world space
+                vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+                vPosition = mvPosition.xyz;
+                vViewPosition = -mvPosition.xyz; // Direction towards camera
+                
+                gl_Position = projectionMatrix * mvPosition;
+            }
+        `;
+
+        const fragmentShader = `
+            uniform vec3 baseColor;
+            uniform vec3 shadowColor;
+            uniform vec3 lightDirection;
+            uniform float halftoneSize;
+            uniform float outlineThickness;
+
+            varying vec3 vNormal;
+            varying vec3 vPosition;
+            varying vec3 vViewPosition;
+
+            void main() {
+                vec3 normal = normalize(vNormal);
+                vec3 lightDir = normalize(lightDirection);
+                vec3 viewDir = normalize(vViewPosition);
+
+                // 1. Lighting Calculation (Dot product of Normal and Light)
+                float nDotL = max(dot(normal, lightDir), 0.0);
+
+                // 2. Screen-space Halftone Pattern Calculation
+                vec2 p = gl_FragCoord.xy / halftoneSize;
+                
+                // Rotate the dot matrix 45 degrees for classic comic look
+                float angle = 0.785398; 
+                mat2 rot = mat2(cos(angle), -sin(angle), sin(angle), cos(angle));
+                p = rot * p;
+
+                // Create circles/dots pattern using sin waves (-1.0 to 1.0)
+                float pattern = sin(p.x) * sin(p.y);
+                // Normalize to 0.0 to 1.0
+                pattern = pattern * 0.5 + 0.5;
+
+                // 3. Comic Style Banding & Halftone integration
+                float shade;
+                if (nDotL > 0.6) {
+                    shade = 1.0; // Flat bright color
+                } else if (nDotL > 0.3) {
+                    // Halftone transition area
+                    // Map light intensity to influence the dot threshold
+                    float threshold = 1.0 - ((nDotL - 0.3) / 0.3); 
+                    shade = pattern > threshold ? 1.0 : 0.0;
+                } else {
+                    shade = 0.0; // Deep shadow
+                }
+
+                // 4. Edge Detection / Comic Outline
+                // Rim dot calculates how close the face is to pointing perpendicular to camera
+                float rimDot = 1.0 - max(dot(viewDir, normal), 0.0);
+                
+                // Hard step for a stark black outline
+                float outline = step(outlineThickness, rimDot); 
+
+                // 5. Final Color Mixing
+                vec3 finalColor = mix(shadowColor, baseColor, shade);
+                
+                // Blend outline over the colored mesh
+                finalColor = mix(finalColor, vec3(0.02, 0.02, 0.02), outline);
+
+                gl_FragColor = vec4(finalColor, 1.0);
+            }
+        `;
+
+        // --- THREE.JS SETUP ---
+
+        const canvas = document.getElementById('webgl-canvas');
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+        const scene = new THREE.Scene();
+        // Bright halftone background style
+        scene.background = new THREE.Color('#222222'); 
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 5, 20);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+
+        // --- SHADER MATERIAL ---
+
+        const comicMaterial = new THREE.ShaderMaterial({
+            vertexShader,
+            fragmentShader,
+            uniforms: {
+                baseColor: { value: new THREE.Color('#ffce00') },
+                shadowColor: { value: new THREE.Color('#b91c1c') },
+                lightDirection: { value: new THREE.Vector3(1, 1, 1).normalize() },
+                halftoneSize: { value: 4.0 },
+                outlineThickness: { value: 0.75 }
+            }
+        });
+
+        // Current loaded model reference to remove if new one is uploaded
+        let currentModel = null;
+
+        // Load a default TorusKnot
+        function loadDefaultModel() {
+            const geometry = new THREE.TorusKnotGeometry(3, 1, 200, 32);
+            const mesh = new THREE.Mesh(geometry, comicMaterial);
+            scene.add(mesh);
+            currentModel = mesh;
+        }
+
+        loadDefaultModel();
+
+        // --- FILE UPLOAD LOGIC ---
+
+        const fileInput = document.getElementById('file-input');
+        const uploadLabel = document.getElementById('upload-label');
+        
+        const gltfLoader = new GLTFLoader();
+        const objLoader = new OBJLoader();
+
+        fileInput.addEventListener('change', (event) => {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            uploadLabel.innerText = "Loading...";
+
+            const extension = file.name.split('.').pop().toLowerCase();
+            const reader = new FileReader();
+
+            reader.onload = (e) => {
+                const contents = e.target.result;
+                
+                try {
+                    if (extension === 'glb' || extension === 'gltf') {
+                        gltfLoader.parse(contents, '', (gltf) => {
+                            processUploadedModel(gltf.scene);
+                            uploadLabel.innerText = file.name;
+                        });
+                    } else if (extension === 'obj') {
+                        const obj = objLoader.parse(contents);
+                        processUploadedModel(obj);
+                        uploadLabel.innerText = file.name;
+                    }
+                } catch(error) {
+                    console.error("Error loading model:", error);
+                    uploadLabel.innerText = "Error loading file";
+                }
+            };
+
+            // Read as ArrayBuffer for GLB/GLTF, text for OBJ
+            if (extension === 'glb' || extension === 'gltf') {
+                reader.readAsArrayBuffer(file);
+            } else {
+                reader.readAsText(file);
+            }
+        });
+
+        function processUploadedModel(object) {
+            if (currentModel) {
+                scene.remove(currentModel);
+            }
+
+            // Apply comic material and generate normals if missing
+            object.traverse((child) => {
+                if (child.isMesh) {
+                    if (!child.geometry.attributes.normal) {
+                        child.geometry.computeVertexNormals();
+                    }
+                    child.material = comicMaterial;
+                }
+            });
+
+            // Calculate bounding box to normalize scale and center the object
+            const box = new THREE.Box3().setFromObject(object);
+            const size = box.getSize(new THREE.Vector3());
+            const center = box.getCenter(new THREE.Vector3());
+            
+            const maxDim = Math.max(size.x, size.y, size.z);
+            const targetSize = 10; // standardize size
+            const scale = targetSize / maxDim;
+            
+            object.scale.set(scale, scale, scale);
+            // Center the model based on its new scale
+            object.position.set(-center.x * scale, -center.y * scale, -center.z * scale);
+
+            // Group it to rotate easily from true center
+            const group = new THREE.Group();
+            group.add(object);
+            
+            scene.add(group);
+            currentModel = group;
+
+            // Reset camera
+            camera.position.set(0, targetSize * 0.5, targetSize * 2);
+            controls.target.set(0, 0, 0);
+        }
+
+        // --- UI INTERACTION LOGIC ---
+
+        document.getElementById('color-base').addEventListener('input', (e) => {
+            comicMaterial.uniforms.baseColor.value.set(e.target.value);
+        });
+
+        document.getElementById('color-shadow').addEventListener('input', (e) => {
+            comicMaterial.uniforms.shadowColor.value.set(e.target.value);
+        });
+
+        document.getElementById('slider-halftone').addEventListener('input', (e) => {
+            comicMaterial.uniforms.halftoneSize.value = parseFloat(e.target.value);
+            document.getElementById('val-halftone').innerText = e.target.value;
+        });
+
+        document.getElementById('slider-outline').addEventListener('input', (e) => {
+            comicMaterial.uniforms.outlineThickness.value = parseFloat(e.target.value);
+            let label = "Normal";
+            if(e.target.value < 0.6) label = "Thick";
+            if(e.target.value > 0.85) label = "Thin";
+            document.getElementById('val-outline').innerText = label;
+        });
+
+        document.getElementById('slider-light').addEventListener('input', (e) => {
+            const angle = parseFloat(e.target.value);
+            const x = Math.cos(angle);
+            const z = Math.sin(angle);
+            comicMaterial.uniforms.lightDirection.value.set(x, 1, z).normalize();
+        });
+
+        // --- ANIMATION LOOP ---
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+    </script>
+</body>
+</html>
