@@ -3,13 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>3D Comic Halftone Shader</title>
+    <title>3D Shader Studio</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         body { margin: 0; overflow: hidden; background-color: #1a1a1a; font-family: 'Inter', sans-serif; }
         canvas { display: block; width: 100vw; height: 100vh; }
         
-        /* Custom scrollbar for the panel */
         ::-webkit-scrollbar { width: 6px; }
         ::-webkit-scrollbar-track { background: transparent; }
         ::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 4px; }
@@ -27,6 +26,13 @@
         }
         input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
         input[type="color"]::-webkit-color-swatch { border: none; border-radius: 50%; }
+        
+        select {
+            background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%239ca3af' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
+            background-position: right 0.5rem center;
+            background-repeat: no-repeat;
+            background-size: 1.5em 1.5em;
+        }
     </style>
     <!-- Import Maps for Three.js -->
     <script type="importmap">
@@ -40,68 +46,70 @@
 </head>
 <body class="text-white">
 
-    <!-- 3D Canvas -->
     <canvas id="webgl-canvas"></canvas>
 
     <!-- UI Overlay -->
     <div class="absolute top-4 right-4 w-80 max-h-[calc(100vh-2rem)] overflow-y-auto bg-gray-900/90 backdrop-blur-md p-6 rounded-2xl shadow-2xl border border-gray-700/50">
-        <h1 class="text-xl font-bold mb-1 text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 to-orange-500">Comic Studio 3D</h1>
-        <p class="text-xs text-gray-400 mb-6">Upload a model to apply halftone shading.</p>
+        <h1 class="text-xl font-bold mb-1 text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-500">3D Shader Studio</h1>
+        <p class="text-xs text-gray-400 mb-6">Upload a model and explore styles.</p>
 
         <!-- File Upload -->
-        <div class="mb-6">
-            <label class="block text-sm font-medium mb-2 text-gray-300">Upload Model (.glb, .obj)</label>
-            <label class="flex justify-center w-full h-24 px-4 transition bg-gray-800 border-2 border-gray-600 border-dashed rounded-xl appearance-none cursor-pointer hover:border-yellow-400 focus:outline-none">
+        <div class="mb-5">
+            <label class="flex justify-center w-full h-16 px-4 transition bg-gray-800 border-2 border-gray-600 border-dashed rounded-xl appearance-none cursor-pointer hover:border-pink-400 focus:outline-none">
                 <span class="flex items-center space-x-2">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
                     </svg>
-                    <span class="font-medium text-gray-400 text-sm" id="upload-label">Drop file or click</span>
+                    <span class="font-medium text-gray-400 text-sm truncate max-w-[150px]" id="upload-label">Upload .glb, .obj</span>
                 </span>
                 <input type="file" id="file-input" name="file_upload" class="hidden" accept=".glb,.gltf,.obj" />
             </label>
         </div>
 
-        <!-- Controls -->
+        <!-- Shader Selection -->
+        <div class="mb-6">
+            <label class="block text-sm font-medium mb-2 text-gray-300">Active Shader</label>
+            <select id="shader-select" class="w-full bg-gray-800 border border-gray-600 text-white text-sm rounded-lg focus:ring-pink-500 focus:border-pink-500 block p-2.5 appearance-none cursor-pointer">
+                <!-- Options populated by JS -->
+            </select>
+        </div>
+
+        <!-- Dynamic Controls -->
         <div class="space-y-5">
             <!-- Colors -->
             <div class="flex items-center justify-between bg-gray-800 p-3 rounded-xl border border-gray-700">
-                <span class="text-sm font-medium">Base Color</span>
-                <input type="color" id="color-base" value="#ffce00" />
+                <span class="text-sm font-medium" id="label-color1">Base Color</span>
+                <input type="color" id="color1" value="#ffffff" />
             </div>
             
             <div class="flex items-center justify-between bg-gray-800 p-3 rounded-xl border border-gray-700">
-                <span class="text-sm font-medium">Shadow Color</span>
-                <input type="color" id="color-shadow" value="#b91c1c" />
+                <span class="text-sm font-medium" id="label-color2">Secondary Color</span>
+                <input type="color" id="color2" value="#000000" />
             </div>
 
             <!-- Sliders -->
             <div>
                 <div class="flex justify-between mb-1">
-                    <label class="text-sm font-medium text-gray-300">Halftone Size</label>
-                    <span id="val-halftone" class="text-xs text-yellow-400">4.0</span>
+                    <label class="text-sm font-medium text-gray-300" id="label-param1">Parameter 1</label>
+                    <span id="val-param1" class="text-xs text-pink-400">0.0</span>
                 </div>
-                <input type="range" id="slider-halftone" min="1.0" max="15.0" step="0.1" value="4.0" class="w-full accent-yellow-500" />
+                <input type="range" id="slider1" class="w-full accent-pink-500" />
             </div>
 
             <div>
                 <div class="flex justify-between mb-1">
-                    <label class="text-sm font-medium text-gray-300">Outline Thickness</label>
-                    <span id="val-outline" class="text-xs text-yellow-400">Normal</span>
+                    <label class="text-sm font-medium text-gray-300" id="label-param2">Parameter 2</label>
+                    <span id="val-param2" class="text-xs text-pink-400">0.0</span>
                 </div>
-                <input type="range" id="slider-outline" min="0.5" max="0.98" step="0.01" value="0.75" class="w-full accent-yellow-500" />
+                <input type="range" id="slider2" class="w-full accent-pink-500" />
             </div>
 
             <div>
                 <div class="flex justify-between mb-1">
                     <label class="text-sm font-medium text-gray-300">Light Rotation</label>
                 </div>
-                <input type="range" id="slider-light" min="0" max="6.28" step="0.1" value="1.0" class="w-full accent-yellow-500" />
+                <input type="range" id="slider-light" min="0" max="6.28" step="0.1" value="1.0" class="w-full accent-pink-500" />
             </div>
-        </div>
-
-        <div class="mt-6 p-4 bg-blue-900/30 rounded-xl border border-blue-800 text-xs text-blue-200">
-            <strong>Pro Tip:</strong> Click and drag to rotate the camera. Scroll to zoom. Use single-mesh .glb files for the best experience.
         </div>
     </div>
 
@@ -112,98 +120,14 @@
         import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
         import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 
-        // --- GLSL SHADERS ---
-
-        const vertexShader = `
-            varying vec3 vNormal;
-            varying vec3 vPosition;
-            varying vec3 vViewPosition;
-
-            void main() {
-                // Get normal in world space
-                vNormal = normalize(normalMatrix * normal);
-                
-                // Get position in camera space and world space
-                vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-                vPosition = mvPosition.xyz;
-                vViewPosition = -mvPosition.xyz; // Direction towards camera
-                
-                gl_Position = projectionMatrix * mvPosition;
-            }
-        `;
-
-        const fragmentShader = `
-            uniform vec3 baseColor;
-            uniform vec3 shadowColor;
-            uniform vec3 lightDirection;
-            uniform float halftoneSize;
-            uniform float outlineThickness;
-
-            varying vec3 vNormal;
-            varying vec3 vPosition;
-            varying vec3 vViewPosition;
-
-            void main() {
-                vec3 normal = normalize(vNormal);
-                vec3 lightDir = normalize(lightDirection);
-                vec3 viewDir = normalize(vViewPosition);
-
-                // 1. Lighting Calculation (Dot product of Normal and Light)
-                float nDotL = max(dot(normal, lightDir), 0.0);
-
-                // 2. Screen-space Halftone Pattern Calculation
-                vec2 p = gl_FragCoord.xy / halftoneSize;
-                
-                // Rotate the dot matrix 45 degrees for classic comic look
-                float angle = 0.785398; 
-                mat2 rot = mat2(cos(angle), -sin(angle), sin(angle), cos(angle));
-                p = rot * p;
-
-                // Create circles/dots pattern using sin waves (-1.0 to 1.0)
-                float pattern = sin(p.x) * sin(p.y);
-                // Normalize to 0.0 to 1.0
-                pattern = pattern * 0.5 + 0.5;
-
-                // 3. Comic Style Banding & Halftone integration
-                float shade;
-                if (nDotL > 0.6) {
-                    shade = 1.0; // Flat bright color
-                } else if (nDotL > 0.3) {
-                    // Halftone transition area
-                    // Map light intensity to influence the dot threshold
-                    float threshold = 1.0 - ((nDotL - 0.3) / 0.3); 
-                    shade = pattern > threshold ? 1.0 : 0.0;
-                } else {
-                    shade = 0.0; // Deep shadow
-                }
-
-                // 4. Edge Detection / Comic Outline
-                // Rim dot calculates how close the face is to pointing perpendicular to camera
-                float rimDot = 1.0 - max(dot(viewDir, normal), 0.0);
-                
-                // Hard step for a stark black outline
-                float outline = step(outlineThickness, rimDot); 
-
-                // 5. Final Color Mixing
-                vec3 finalColor = mix(shadowColor, baseColor, shade);
-                
-                // Blend outline over the colored mesh
-                finalColor = mix(finalColor, vec3(0.02, 0.02, 0.02), outline);
-
-                gl_FragColor = vec4(finalColor, 1.0);
-            }
-        `;
-
-        // --- THREE.JS SETUP ---
-
+        // --- GLOBAL SETUP ---
         const canvas = document.getElementById('webgl-canvas');
-        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
         renderer.setSize(window.innerWidth, window.innerHeight);
         renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
         const scene = new THREE.Scene();
-        // Bright halftone background style
-        scene.background = new THREE.Color('#222222'); 
+        scene.background = new THREE.Color('#1a1a1a'); 
 
         const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
         camera.position.set(0, 5, 20);
@@ -212,38 +136,363 @@
         controls.enableDamping = true;
         controls.dampingFactor = 0.05;
 
-        // --- SHADER MATERIAL ---
+        const clock = new THREE.Clock();
 
-        const comicMaterial = new THREE.ShaderMaterial({
-            vertexShader,
-            fragmentShader,
-            uniforms: {
-                baseColor: { value: new THREE.Color('#ffce00') },
-                shadowColor: { value: new THREE.Color('#b91c1c') },
-                lightDirection: { value: new THREE.Vector3(1, 1, 1).normalize() },
-                halftoneSize: { value: 4.0 },
-                outlineThickness: { value: 0.75 }
+        // --- SHARED UNIFORMS ---
+        // We use one uniform object for all materials so values persist when switching (where applicable)
+        // and we only need to update one object in the render loop.
+        const sharedUniforms = {
+            uTime: { value: 0.0 },
+            uColor1: { value: new THREE.Color('#ffce00') },
+            uColor2: { value: new THREE.Color('#b91c1c') },
+            uParam1: { value: 4.0 },
+            uParam2: { value: 0.75 },
+            uLightDir: { value: new THREE.Vector3(1, 1, 1).normalize() }
+        };
+
+        // --- SHADER DEFINITIONS ---
+
+        // 1. Comic Halftone
+        const comicVert = `
+            varying vec3 vNormal; varying vec3 vPosition; varying vec3 vViewPosition;
+            void main() {
+                vNormal = normalize(normalMatrix * normal);
+                vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+                vPosition = mvPosition.xyz; vViewPosition = -mvPosition.xyz;
+                gl_Position = projectionMatrix * mvPosition;
             }
-        });
+        `;
+        const comicFrag = `
+            uniform vec3 uColor1; uniform vec3 uColor2; uniform vec3 uLightDir;
+            uniform float uParam1; uniform float uParam2;
+            varying vec3 vNormal; varying vec3 vViewPosition;
+            void main() {
+                vec3 normal = normalize(vNormal); vec3 lightDir = normalize(uLightDir); vec3 viewDir = normalize(vViewPosition);
+                float nDotL = max(dot(normal, lightDir), 0.0);
+                vec2 p = gl_FragCoord.xy / uParam1;
+                mat2 rot = mat2(cos(0.785), -sin(0.785), sin(0.785), cos(0.785));
+                p = rot * p;
+                float pattern = sin(p.x) * sin(p.y) * 0.5 + 0.5;
+                
+                float shade = nDotL > 0.6 ? 1.0 : (nDotL > 0.3 ? (pattern > (1.0 - (nDotL - 0.3)/0.3) ? 1.0 : 0.0) : 0.0);
+                float rimDot = 1.0 - max(dot(viewDir, normal), 0.0);
+                float outline = step(uParam2, rimDot); 
+                
+                vec3 finalColor = mix(uColor2, uColor1, shade);
+                finalColor = mix(finalColor, vec3(0.02), outline);
+                gl_FragColor = vec4(finalColor, 1.0);
+            }
+        `;
 
-        // Current loaded model reference to remove if new one is uploaded
+        // 2. Hologram
+        const holoVert = `
+            varying vec3 vNormal; varying vec3 vViewPosition; varying vec3 vPosition;
+            void main() {
+                vNormal = normalize(normalMatrix * normal);
+                vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+                vViewPosition = -mvPosition.xyz; vPosition = position;
+                gl_Position = projectionMatrix * mvPosition;
+            }
+        `;
+        const holoFrag = `
+            uniform vec3 uColor1; uniform vec3 uColor2; uniform float uParam1; uniform float uParam2; uniform float uTime;
+            varying vec3 vNormal; varying vec3 vViewPosition; varying vec3 vPosition;
+            void main() {
+                vec3 normal = normalize(vNormal); vec3 viewDir = normalize(vViewPosition);
+                float fresnel = 1.0 - max(dot(viewDir, normal), 0.0);
+                fresnel = smoothstep(0.4, 1.0, fresnel);
+                
+                float scanline = sin(vPosition.y * uParam1 - uTime * 10.0) * 0.5 + 0.5;
+                vec3 color = mix(uColor2, uColor1, fresnel + scanline * 0.3);
+                
+                float alpha = uParam2 * (fresnel + scanline * 0.2 + 0.1);
+                gl_FragColor = vec4(color, alpha);
+            }
+        `;
+
+        // 3. Retro PS1 (Vertex Jitter + Color Quantization)
+        const ps1Vert = `
+            uniform float uParam1; varying vec3 vNormal;
+            void main() {
+                vNormal = normalize(normalMatrix * normal);
+                vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+                vec4 pos = projectionMatrix * mvPosition;
+                // Vertex Snapping
+                pos.xyz = floor(pos.xyz * uParam1) / uParam1;
+                gl_Position = pos;
+            }
+        `;
+        const ps1Frag = `
+            uniform vec3 uColor1; uniform vec3 uColor2; uniform vec3 uLightDir; uniform float uParam2;
+            varying vec3 vNormal;
+            void main() {
+                vec3 normal = normalize(vNormal);
+                float diff = max(dot(normal, normalize(uLightDir)), 0.0);
+                // Color Quantization (Posterize)
+                diff = floor(diff * uParam2) / uParam2;
+                vec3 color = mix(uColor2, uColor1, diff);
+                gl_FragColor = vec4(color, 1.0);
+            }
+        `;
+
+        // 4. Blueprint (Triplanar Grid + Rim Light)
+        const blueprintVert = `
+            varying vec3 vPosition; varying vec3 vNormal; varying vec3 vViewPosition;
+            void main() {
+                vPosition = position; vNormal = normalize(normalMatrix * normal);
+                vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+                vViewPosition = -mvPos.xyz;
+                gl_Position = projectionMatrix * mvPos;
+            }
+        `;
+        const blueprintFrag = `
+            uniform vec3 uColor1; uniform vec3 uColor2; uniform float uParam1; uniform float uParam2;
+            varying vec3 vPosition; varying vec3 vNormal; varying vec3 vViewPosition;
+            void main() {
+                vec3 viewDir = normalize(vViewPosition); vec3 normal = normalize(vNormal);
+                float rim = 1.0 - max(dot(viewDir, normal), 0.0);
+                rim = smoothstep(0.8, 1.0, rim);
+                
+                vec3 absN = abs(normal);
+                vec3 p = vPosition * uParam1;
+                vec2 gridX = abs(fract(p.yz) - 0.5);
+                vec2 gridY = abs(fract(p.zx) - 0.5);
+                vec2 gridZ = abs(fract(p.xy) - 0.5);
+                
+                float lineX = step(0.5 - uParam2, 1.0 - min(gridX.x, gridX.y));
+                float lineY = step(0.5 - uParam2, 1.0 - min(gridY.x, gridY.y));
+                float lineZ = step(0.5 - uParam2, 1.0 - min(gridZ.x, gridZ.y));
+                
+                float line = lineX * absN.x + lineY * absN.y + lineZ * absN.z;
+                line = clamp(line + rim, 0.0, 1.0);
+                
+                vec3 color = mix(uColor1, uColor2, line);
+                gl_FragColor = vec4(color, 1.0);
+            }
+        `;
+
+        // 5. Synthwave (Neon Gradient + Moving Grid)
+        const synthVert = `
+            varying vec3 vPosition; varying vec3 vNormal; varying vec3 vViewPosition;
+            void main() {
+                vPosition = position; vNormal = normalize(normalMatrix * normal);
+                vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+                vViewPosition = -mvPos.xyz;
+                gl_Position = projectionMatrix * mvPos;
+            }
+        `;
+        const synthFrag = `
+            uniform vec3 uColor1; uniform vec3 uColor2; uniform float uParam1; uniform float uParam2; uniform float uTime;
+            varying vec3 vPosition; varying vec3 vNormal; varying vec3 vViewPosition;
+            void main() {
+                // Gradient Y
+                float grad = clamp((vPosition.y * uParam2) + 0.5, 0.0, 1.0);
+                vec3 base = mix(uColor2, uColor1, grad);
+                
+                // Moving Grid on XZ
+                vec2 gridPos = vPosition.xz * uParam1;
+                gridPos.y -= uTime * 2.0; 
+                vec2 grid = abs(fract(gridPos) - 0.5);
+                float line = step(0.46, max(grid.x, grid.y));
+                
+                vec3 viewDir = normalize(vViewPosition); vec3 normal = normalize(vNormal);
+                float rim = 1.0 - max(dot(viewDir, normal), 0.0);
+                rim = smoothstep(0.5, 1.0, rim);
+                
+                vec3 color = base + (vec3(1.0) * line * 0.8) + (uColor1 * rim * 1.5);
+                gl_FragColor = vec4(color, 1.0);
+            }
+        `;
+
+        // 6. Liquid Jelly (Vertex Wobble + Specular)
+        const jellyVert = `
+            uniform float uTime; uniform float uParam1; uniform float uParam2;
+            varying vec3 vNormal; varying vec3 vViewPosition;
+            void main() {
+                vec3 pos = position;
+                // Displacement
+                float wave = sin(pos.y * uParam1 + uTime * 5.0) * uParam2;
+                pos += normal * wave * 0.1;
+                
+                vNormal = normalize(normalMatrix * normal);
+                vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
+                vViewPosition = -mvPos.xyz;
+                gl_Position = projectionMatrix * mvPos;
+            }
+        `;
+        const jellyFrag = `
+            uniform vec3 uColor1; uniform vec3 uColor2; uniform vec3 uLightDir;
+            varying vec3 vNormal; varying vec3 vViewPosition;
+            void main() {
+                vec3 normal = normalize(vNormal); vec3 viewDir = normalize(vViewPosition); vec3 lightDir = normalize(uLightDir);
+                
+                float fresnel = 1.0 - max(dot(viewDir, normal), 0.0);
+                fresnel = pow(fresnel, 1.5);
+                
+                vec3 halfVector = normalize(lightDir + viewDir);
+                float spec = pow(max(dot(normal, halfVector), 0.0), 30.0);
+                
+                vec3 color = mix(uColor1, uColor2, fresnel);
+                color += vec3(1.0) * spec * 0.8;
+                
+                gl_FragColor = vec4(color, 0.85); 
+            }
+        `;
+
+        // --- SHADER CONFIGURATIONS ---
+
+        const shaders = {
+            comic: {
+                name: "Comic Halftone",
+                material: new THREE.ShaderMaterial({ vertexShader: comicVert, fragmentShader: comicFrag, uniforms: sharedUniforms }),
+                config: {
+                    c1: '#ffce00', l1: 'Base Color',
+                    c2: '#b91c1c', l2: 'Shadow Color',
+                    p1: 4.0, min1: 1.0, max1: 15.0, step1: 0.1, lp1: 'Halftone Size',
+                    p2: 0.75, min2: 0.5, max2: 0.98, step2: 0.01, lp2: 'Outline Thickness'
+                }
+            },
+            hologram: {
+                name: "Sci-Fi Hologram",
+                material: new THREE.ShaderMaterial({ vertexShader: holoVert, fragmentShader: holoFrag, uniforms: sharedUniforms, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
+                config: {
+                    c1: '#00ffff', l1: 'Holo Tint',
+                    c2: '#0044ff', l2: 'Core Glow',
+                    p1: 20.0, min1: 1.0, max1: 100.0, step1: 1.0, lp1: 'Scanline Density',
+                    p2: 0.8, min2: 0.0, max2: 1.0, step2: 0.01, lp2: 'Opacity / Glow'
+                }
+            },
+            ps1: {
+                name: "Retro PS1",
+                material: new THREE.ShaderMaterial({ vertexShader: ps1Vert, fragmentShader: ps1Frag, uniforms: sharedUniforms }),
+                config: {
+                    c1: '#a8a29e', l1: 'Lit Color',
+                    c2: '#292524', l2: 'Shadow Color',
+                    p1: 30.0, min1: 5.0, max1: 100.0, step1: 1.0, lp1: 'Vertex Snap (Low=Wobbly)',
+                    p2: 4.0, min2: 2.0, max2: 16.0, step1: 1.0, lp2: 'Color Colors (Posterize)'
+                }
+            },
+            blueprint: {
+                name: "Architect Blueprint",
+                material: new THREE.ShaderMaterial({ vertexShader: blueprintVert, fragmentShader: blueprintFrag, uniforms: sharedUniforms }),
+                config: {
+                    c1: '#0f172a', l1: 'Paper Base',
+                    c2: '#38bdf8', l2: 'Line Color',
+                    p1: 5.0, min1: 1.0, max1: 20.0, step1: 0.1, lp1: 'Grid Scale',
+                    p2: 0.05, min2: 0.01, max2: 0.2, step2: 0.01, lp2: 'Line Thickness'
+                }
+            },
+            synthwave: {
+                name: "Neon Synthwave",
+                material: new THREE.ShaderMaterial({ vertexShader: synthVert, fragmentShader: synthFrag, uniforms: sharedUniforms }),
+                config: {
+                    c1: '#ec4899', l1: 'Top Neon',
+                    c2: '#06b6d4', l2: 'Bottom Neon',
+                    p1: 3.0, min1: 0.5, max1: 10.0, step1: 0.1, lp1: 'Grid Density',
+                    p2: 0.2, min2: 0.0, max2: 1.0, step2: 0.01, lp2: 'Gradient Spread'
+                }
+            },
+            jelly: {
+                name: "Liquid Jelly",
+                material: new THREE.ShaderMaterial({ vertexShader: jellyVert, fragmentShader: jellyFrag, uniforms: sharedUniforms, transparent: true }),
+                config: {
+                    c1: '#a855f7', l1: 'Base Color',
+                    c2: '#ec4899', l2: 'Subsurface/Rim Color',
+                    p1: 3.0, min1: 0.0, max1: 10.0, step1: 0.1, lp1: 'Wobble Frequency',
+                    p2: 0.5, min2: 0.0, max2: 2.0, step2: 0.05, lp2: 'Wobble Intensity'
+                }
+            }
+        };
+
+        let activeShaderKey = 'comic';
         let currentModel = null;
 
-        // Load a default TorusKnot
+        // --- UI & STATE MANAGEMENT ---
+
+        const selectEl = document.getElementById('shader-select');
+        for (const key in shaders) {
+            const opt = document.createElement('option');
+            opt.value = key;
+            opt.innerText = shaders[key].name;
+            selectEl.appendChild(opt);
+        }
+
+        function loadShaderConfig(key) {
+            activeShaderKey = key;
+            const s = shaders[key];
+            const cfg = s.config;
+
+            // Update Labels
+            document.getElementById('label-color1').innerText = cfg.l1;
+            document.getElementById('label-color2').innerText = cfg.l2;
+            document.getElementById('label-param1').innerText = cfg.lp1;
+            document.getElementById('label-param2').innerText = cfg.lp2;
+
+            // Update Inputs
+            const c1 = document.getElementById('color1'); c1.value = cfg.c1;
+            const c2 = document.getElementById('color2'); c2.value = cfg.c2;
+            
+            const s1 = document.getElementById('slider1');
+            s1.min = cfg.min1; s1.max = cfg.max1; s1.step = cfg.step1; s1.value = cfg.p1;
+            document.getElementById('val-param1').innerText = cfg.p1;
+
+            const s2 = document.getElementById('slider2');
+            s2.min = cfg.min2; s2.max = cfg.max2; s2.step = cfg.step2; s2.value = cfg.p2;
+            document.getElementById('val-param2').innerText = cfg.p2;
+
+            // Apply immediately to uniforms
+            sharedUniforms.uColor1.value.set(cfg.c1);
+            sharedUniforms.uColor2.value.set(cfg.c2);
+            sharedUniforms.uParam1.value = cfg.p1;
+            sharedUniforms.uParam2.value = cfg.p2;
+
+            // Apply material to model
+            if (currentModel) {
+                currentModel.traverse((child) => {
+                    if (child.isMesh) child.material = s.material;
+                });
+            }
+        }
+
+        // Initialize UI
+        loadShaderConfig(activeShaderKey);
+
+        // Event Listeners for UI
+        selectEl.addEventListener('change', (e) => loadShaderConfig(e.target.value));
+
+        document.getElementById('color1').addEventListener('input', (e) => {
+            sharedUniforms.uColor1.value.set(e.target.value);
+        });
+        document.getElementById('color2').addEventListener('input', (e) => {
+            sharedUniforms.uColor2.value.set(e.target.value);
+        });
+        document.getElementById('slider1').addEventListener('input', (e) => {
+            sharedUniforms.uParam1.value = parseFloat(e.target.value);
+            document.getElementById('val-param1').innerText = e.target.value;
+        });
+        document.getElementById('slider2').addEventListener('input', (e) => {
+            sharedUniforms.uParam2.value = parseFloat(e.target.value);
+            document.getElementById('val-param2').innerText = e.target.value;
+        });
+        document.getElementById('slider-light').addEventListener('input', (e) => {
+            const angle = parseFloat(e.target.value);
+            sharedUniforms.uLightDir.value.set(Math.cos(angle), 1, Math.sin(angle)).normalize();
+        });
+
+
+        // --- MODEL LOADING ---
+
         function loadDefaultModel() {
             const geometry = new THREE.TorusKnotGeometry(3, 1, 200, 32);
-            const mesh = new THREE.Mesh(geometry, comicMaterial);
+            const mesh = new THREE.Mesh(geometry, shaders[activeShaderKey].material);
             scene.add(mesh);
             currentModel = mesh;
         }
 
         loadDefaultModel();
 
-        // --- FILE UPLOAD LOGIC ---
-
         const fileInput = document.getElementById('file-input');
         const uploadLabel = document.getElementById('upload-label');
-        
         const gltfLoader = new GLTFLoader();
         const objLoader = new OBJLoader();
 
@@ -252,13 +501,11 @@
             if (!file) return;
 
             uploadLabel.innerText = "Loading...";
-
             const extension = file.name.split('.').pop().toLowerCase();
             const reader = new FileReader();
 
             reader.onload = (e) => {
                 const contents = e.target.result;
-                
                 try {
                     if (extension === 'glb' || extension === 'gltf') {
                         gltfLoader.parse(contents, '', (gltf) => {
@@ -271,88 +518,44 @@
                         uploadLabel.innerText = file.name;
                     }
                 } catch(error) {
-                    console.error("Error loading model:", error);
-                    uploadLabel.innerText = "Error loading file";
+                    console.error(error);
+                    uploadLabel.innerText = "Error loading";
                 }
             };
 
-            // Read as ArrayBuffer for GLB/GLTF, text for OBJ
-            if (extension === 'glb' || extension === 'gltf') {
-                reader.readAsArrayBuffer(file);
-            } else {
-                reader.readAsText(file);
-            }
+            if (extension === 'glb' || extension === 'gltf') reader.readAsArrayBuffer(file);
+            else reader.readAsText(file);
         });
 
         function processUploadedModel(object) {
-            if (currentModel) {
-                scene.remove(currentModel);
-            }
+            if (currentModel) scene.remove(currentModel);
 
-            // Apply comic material and generate normals if missing
             object.traverse((child) => {
                 if (child.isMesh) {
-                    if (!child.geometry.attributes.normal) {
-                        child.geometry.computeVertexNormals();
-                    }
-                    child.material = comicMaterial;
+                    if (!child.geometry.attributes.normal) child.geometry.computeVertexNormals();
+                    child.material = shaders[activeShaderKey].material;
                 }
             });
 
-            // Calculate bounding box to normalize scale and center the object
             const box = new THREE.Box3().setFromObject(object);
             const size = box.getSize(new THREE.Vector3());
             const center = box.getCenter(new THREE.Vector3());
             
             const maxDim = Math.max(size.x, size.y, size.z);
-            const targetSize = 10; // standardize size
+            const targetSize = 10;
             const scale = targetSize / maxDim;
             
             object.scale.set(scale, scale, scale);
-            // Center the model based on its new scale
             object.position.set(-center.x * scale, -center.y * scale, -center.z * scale);
 
-            // Group it to rotate easily from true center
             const group = new THREE.Group();
             group.add(object);
-            
             scene.add(group);
             currentModel = group;
 
-            // Reset camera
             camera.position.set(0, targetSize * 0.5, targetSize * 2);
             controls.target.set(0, 0, 0);
         }
-
-        // --- UI INTERACTION LOGIC ---
-
-        document.getElementById('color-base').addEventListener('input', (e) => {
-            comicMaterial.uniforms.baseColor.value.set(e.target.value);
-        });
-
-        document.getElementById('color-shadow').addEventListener('input', (e) => {
-            comicMaterial.uniforms.shadowColor.value.set(e.target.value);
-        });
-
-        document.getElementById('slider-halftone').addEventListener('input', (e) => {
-            comicMaterial.uniforms.halftoneSize.value = parseFloat(e.target.value);
-            document.getElementById('val-halftone').innerText = e.target.value;
-        });
-
-        document.getElementById('slider-outline').addEventListener('input', (e) => {
-            comicMaterial.uniforms.outlineThickness.value = parseFloat(e.target.value);
-            let label = "Normal";
-            if(e.target.value < 0.6) label = "Thick";
-            if(e.target.value > 0.85) label = "Thin";
-            document.getElementById('val-outline').innerText = label;
-        });
-
-        document.getElementById('slider-light').addEventListener('input', (e) => {
-            const angle = parseFloat(e.target.value);
-            const x = Math.cos(angle);
-            const z = Math.sin(angle);
-            comicMaterial.uniforms.lightDirection.value.set(x, 1, z).normalize();
-        });
 
         // --- ANIMATION LOOP ---
 
@@ -364,6 +567,9 @@
 
         function animate() {
             requestAnimationFrame(animate);
+            const delta = clock.getDelta();
+            sharedUniforms.uTime.value += delta;
+            
             controls.update();
             renderer.render(scene, camera);
         }
